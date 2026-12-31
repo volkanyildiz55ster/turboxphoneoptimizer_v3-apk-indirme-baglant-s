@@ -1,0 +1,13 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/widget_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_bg" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="horizontal" android:padding="8dp">
+        <FrameLayout android:layout_width="52dp" android:layout_height="52dp">
+            <ImageView android:id="@+id/widget_arc" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/widget_score" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:fontFamily="sans-serif-condensed" android:textStyle="bold" android:textSize="18sp" android:textColor="#F3F2FF"/>
+        </FrameLayout>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:orientation="vertical">
+            <TextView android:id="@+id/widget_battery" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:fontFamily="sans-serif-medium" android:textSize="14sp" android:textColor="#F3F2FF"/>
+            <TextView android:id="@+id/widget_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textSize="13sp" android:textColor="#B0B3D6"/>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
