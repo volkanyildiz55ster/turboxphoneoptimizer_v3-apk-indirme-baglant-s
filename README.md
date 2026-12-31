@@ -1,4 +1,4 @@
-# TurboX Phone Optimizer v4.0
+# TurboX Phone Optimizer v4.1
 
 Yapımcı / Developer: Volkan Yıldız
 
@@ -16,7 +16,8 @@ Yapımcı / Developer: Volkan Yıldız
 
 ## Özellikler
 Durum puanı, pil ve şarj bilgisi, pil/sıcaklık geçmişi, hız testi (Cloudflare), büyük ve yinelenen dosya silme,
-uygulama boyutları, ısınma ve %80 şarj uyarıları, widget, hızlı ayar düğmesi, 4 hazır tema ve özel renk, Türkçe/İngilizce.
+uygulama boyutları, ısınma ve %80 şarj uyarıları, widget, hızlı ayar düğmesi, 4 hazır tema ve özel renk, Türkçe/İngilizce,
+isteğe bağlı Google Drive yedeği ([kurulumu](GOOGLE_KURULUMU.md)) ve kullanıcının kendi anahtarıyla çalışan Gemini yardımcısı.
 
 ## Sınırlar
 Android, uygulamaların başka uygulamaların RAM'ini veya önbelleğini temizlemesine izin vermez.

@@ -17,6 +17,8 @@ TurboX telefonunun durumunu ölçer ve ne yapabileceğini gösterir.
 - En çok yer kaplayan uygulamalar
 - Ana ekran widget'ı ve hızlı ayar düğmesi
 - Dört hazır tema ve kendi rengin
+- İsteğe bağlı Google Drive yedeği
+- İsteğe bağlı Gemini yardımcısı (kendi API anahtarınla, 18 yaş üstü)
 
 Android, uygulamaların başka uygulamaların RAM'ini veya önbelleğini temizlemesine izin vermez. TurboX böyle bir şey yaptığını söylemez.
 
@@ -39,6 +41,8 @@ TurboX measures the state of your phone and shows what you can do about it.
 - See which apps use the most space
 - Home screen widget and quick settings tile
 - Four ready themes plus your own color
+- Optional Google Drive backup
+- Optional Gemini assistant (with your own API key, 18+)
 
 Android does not let apps clear the RAM or cache of other apps. TurboX does not claim to do so.
 

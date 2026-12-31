@@ -8,7 +8,7 @@ val signing = Properties().apply { rootProject.file("keystore.properties").takeI
 android {
     namespace = "com.turbox.optimizer"
     compileSdk = 36
-    defaultConfig { applicationId = "com.turbox.optimizer"; minSdk = 26; targetSdk = 36; versionCode = 6; versionName = "4.0" }
+    defaultConfig { applicationId = "com.turbox.optimizer"; minSdk = 26; targetSdk = 36; versionCode = 7; versionName = "4.1" }
     androidResources { localeFilters += listOf("en", "tr") }
     // Uygulama içi dil seçimi için iki dil de her zaman pakette kalır
     bundle { language { enableSplit = false } }
@@ -30,6 +30,7 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

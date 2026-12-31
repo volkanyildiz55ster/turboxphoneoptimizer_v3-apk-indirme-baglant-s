@@ -24,6 +24,15 @@ class History private constructor(c: Context) : SQLiteOpenHelper(c, "history.db"
         buildList { while (it.moveToNext()) add(Sample(it.getLong(0), it.getInt(1), it.getFloat(2))) }
     }
 
+    @Synchronized fun merge(samples: List<Sample>, now: Long = System.currentTimeMillis()) {
+        val db = writableDatabase; db.beginTransaction()
+        try {
+            for (s in samples) if (s.time in now - 8 * DAY..now && s.level in 0..100 && s.temp in -50f..120f)
+                db.insertWithOnConflict("sample", null, ContentValues().apply { put("time", s.time); put("level", s.level); put("temp", s.temp) }, SQLiteDatabase.CONFLICT_IGNORE)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
     fun clear() { writableDatabase.delete("sample", null, null) }
 
     companion object {

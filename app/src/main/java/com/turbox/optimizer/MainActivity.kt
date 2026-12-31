@@ -26,6 +26,8 @@ import android.view.View
 import android.view.ViewAnimationUtils
 import android.view.animation.DecelerateInterpolator
 import android.widget.*
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -35,6 +37,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.documentfile.provider.DocumentFile
 import com.turbox.optimizer.R.string as S
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.Scope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import java.net.InetAddress
@@ -193,6 +201,7 @@ class MainActivity : AppCompatActivity() {
         batteryTag = addRow(measure, R.drawable.ic_battery, S.battery_health, S.battery_sub, "") { batteryInfo() }
         heatTag = addRow(measure, R.drawable.ic_chart, S.history, S.history_sub, "") { history(1) }
         networkTag = addRow(measure, R.drawable.ic_wifi, S.net, S.net_sub, "") { networkTest() }
+        addRow(measure, R.drawable.ic_spark, S.ai, S.ai_sub, getString(S.ai_tag)) { if (SecretStore.has(this)) assistant() else assistantSetup() }
 
         val tools = group(S.group_clean)
         addRow(tools, R.drawable.ic_files, S.files, S.files_sub, getString(S.files_tag)) { chooseFolder() }
@@ -205,6 +214,7 @@ class MainActivity : AppCompatActivity() {
         addRow(follow, R.drawable.ic_widget, S.widget, S.widget_sub, getString(S.add)) { addWidget() }
         addRow(follow, R.drawable.ic_tile, S.tile, S.tile_sub, getString(S.add)) { addTile() }
         addRow(follow, R.drawable.ic_report, S.report, S.report_sub, getString(S.report_tag)) { dailyReport() }
+        addRow(follow, R.drawable.ic_cloud, S.drive, S.drive_sub, "Google") { if (prefs.getBoolean("drive_on", false)) connectDrive() else driveIntro() }
         addRow(follow, R.drawable.ic_bell, S.reminder, S.reminder_sub, getString(S.reminder_tag)) { show(R.drawable.ic_bell, S.reminder, getString(S.reminder_body)) }
 
         val appearance = group(S.group_look); look = appearance
@@ -369,6 +379,7 @@ class MainActivity : AppCompatActivity() {
         dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.setBackgroundColor(0)
         dialog.behavior.skipCollapsed = true
         dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        @Suppress("DEPRECATION") dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         if (!dialog.isShowing) dialog.show()
         return message
     }
@@ -434,6 +445,167 @@ class MainActivity : AppCompatActivity() {
         }
         show(R.drawable.ic_chart, S.history, body, extra = box)
     }
+
+    // ---- Gemini yardımcısı ----
+
+    private val chat = mutableListOf<Turn>()
+
+    private fun input(hint: Int) = EditText(this).apply {
+        setHint(hint); setTextColor(Ui.TEXT); setHintTextColor(Ui.MUTED); textSize = 15f; background = shape(Ui.LINE, 14); setPadding(dp(14), dp(12), dp(14), dp(12))
+    }
+
+    private fun assistantSetup(error: String? = null) {
+        val field = input(S.ai_key_hint).apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO }
+        val box = column().apply {
+            addView(choice(getString(S.ai_get_key)) { openLink("https://aistudio.google.com/apikey") }); addView(field, wide(10))
+        }
+        show(R.drawable.ic_spark, S.ai, (if (error == null) "" else error + "\n\n") + getString(S.ai_intro), S.ai_save, box, cancel = true) {
+            val key = field.text.toString().trim()
+            if (key.isEmpty()) assistantSetup(getString(S.ai_key_empty)) else {
+                show(R.drawable.ic_spark, S.ai, getString(S.ai_checking))
+                background({ val model = Gemini(key).pickModel(); SecretStore.save(this, key); prefs.edit().putString("ai_model", model).apply() }) { failure ->
+                    if (failure == null) assistant() else assistantSetup(problem(failure))
+                }
+            }
+        }
+    }
+
+    private fun assistant() {
+        val box = column(); val log = column(); box.addView(log)
+        fun bubble(t: Turn) = log.addView(text(t.text, 15f, if (t.fromUser) -1 else Ui.TEXT).apply {
+            background = shape(if (t.fromUser) Ui.ACCENT else Ui.LINE, 14); setPadding(dp(14), dp(10), dp(14), dp(10)); setLineSpacing(0f, 1.2f); setTextIsSelectable(!t.fromUser)
+        }, wide(8).apply { if (t.fromUser) marginStart = dp(40) else marginEnd = dp(24) })
+        chat.forEach { bubble(it) }
+        val field = input(S.ai_ask_hint).apply { maxLines = 4; filters = arrayOf(android.text.InputFilter.LengthFilter(1000)) }
+        val hints = column()
+        val status = text("", 13f, Ui.MUTED)
+        val send = Button(this)
+        fun ask(question: String) {
+            if (question.isBlank() || !send.isEnabled) return
+            val key = SecretStore.load(this) ?: return assistantSetup(getString(S.ai_key_lost))
+            send.isEnabled = false; send.alpha = .5f; hints.visibility = View.GONE; field.setText("")
+            val turn = Turn(true, question.trim()); bubble(turn); status.text = getString(S.ai_thinking)
+            val turns = chat.takeLast(8) + turn; val language = if (locale.language == "tr") "Turkish" else "English"
+            var answer: String? = null
+            background({
+                val g = Gemini(key); val system = Gemini.system(Gemini.facts(this, Device.read(this)), language)
+                answer = try { g.ask(prefs.getString("ai_model", null) ?: g.pickModel(), system, turns) } catch (e: HttpError) {
+                    if (e.code != 404) throw e
+                    // Model kaldırılmışsa güncel olanı seçip bir kez daha dener
+                    val model = g.pickModel(); prefs.edit().putString("ai_model", model).apply(); g.ask(model, system, turns)
+                }
+            }) { failure ->
+                send.isEnabled = true; send.alpha = 1f
+                val reply = answer
+                if (failure != null) { status.text = problem(failure); field.setText(question) }
+                else if (reply == null) { status.text = getString(S.ai_blocked); field.setText(question) }
+                else { status.text = getString(S.ai_caution); val t = Turn(false, reply); chat.add(turn); chat.add(t); bubble(t) }
+            }
+        }
+        if (chat.isEmpty()) for (q in listOf(S.ai_q1, S.ai_q2, S.ai_q3)) hints.addView(choice(getString(q)) { ask(getString(q)) }, wide(8))
+        box.addView(hints); box.addView(status, wide(10)); box.addView(field, wide(10))
+        send.apply {
+            text = getString(S.ai_send); isAllCaps = false; textSize = 16f; setTextColor(-1); minHeight = dp(50); stateListAnimator = null
+            background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), shape(Ui.ACCENT, 25), null); setOnClickListener { ask(field.text.toString()) }
+        }
+        box.addView(send, wide(10))
+        val support = getString(S.support_email)
+        if (support.isNotEmpty() && chat.isNotEmpty()) box.addView(choice(getString(S.ai_report)) {
+            val mail = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$support")).putExtra(Intent.EXTRA_SUBJECT, "TurboX AI").putExtra(Intent.EXTRA_TEXT, chat.last().text)
+            try { startActivity(mail) } catch (_: ActivityNotFoundException) { }
+        }, wide(10))
+        box.addView(choice(getString(S.ai_forget)) { SecretStore.clear(this); chat.clear(); sheet?.dismiss(); Toast.makeText(this, S.ai_forgotten, Toast.LENGTH_SHORT).show() }, wide(10))
+        show(R.drawable.ic_spark, S.ai, getString(S.ai_ready), extra = box)
+    }
+
+    private fun openLink(url: String) { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (_: ActivityNotFoundException) { } }
+
+    /** İşi arka planda yapar, sonucu ekrana bildirir. Ekran kapandıysa bildirmez. */
+    private fun background(work: () -> Unit, done: (Exception?) -> Unit) {
+        Thread {
+            val failure = try { work(); null } catch (e: Exception) { e }
+            runOnUiThread { if (!isFinishing && !isDestroyed) done(failure) }
+        }.start()
+    }
+
+    private fun problem(e: Exception): String = when {
+        e is HttpError && e.code == 429 -> getString(S.error_quota)
+        e is HttpError -> getString(S.error_google, e.code, e.message)
+        e is java.io.IOException -> getString(S.error_network)
+        else -> getString(S.error_other)
+    }
+
+    // ---- Google Drive yedeği ----
+
+    private val googleConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        try { driveReady(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(result.data)) } catch (e: ApiException) { driveFailed(e) }
+    }
+
+    private fun driveIntro() = show(R.drawable.ic_cloud, S.drive, getString(S.drive_intro), S.drive_sign_in, cancel = true) { connectDrive() }
+
+    private fun connectDrive() {
+        show(R.drawable.ic_cloud, S.drive, getString(S.drive_connecting))
+        Identity.getAuthorizationClient(this).authorize(AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DriveBackup.SCOPE))).build())
+            .addOnSuccessListener(this) { r ->
+                val consent = r.pendingIntent
+                if (r.hasResolution() && consent != null) googleConsent.launch(IntentSenderRequest.Builder(consent.intentSender).build()) else driveReady(r)
+            }
+            .addOnFailureListener(this) { driveFailed(it) }
+    }
+
+    private fun driveFailed(e: Exception) {
+        val code = (e as? ApiException)?.statusCode
+        show(R.drawable.ic_cloud, S.drive, if (code == 16 || code == 12501) getString(S.drive_cancelled) else getString(S.drive_failed, code ?: -1))
+    }
+
+    private fun driveReady(result: AuthorizationResult) {
+        val token = result.accessToken
+        if (token == null) { driveFailed(IllegalStateException()); return }
+        prefs.edit().putBoolean("drive_on", true).apply()
+        driveHome(DriveBackup(token), token)
+    }
+
+    internal fun driveHome(drive: DriveBackup, token: String, note: String = "") {
+        show(R.drawable.ic_cloud, S.drive, getString(S.drive_connecting))
+        var email = ""; var info: DriveBackup.Info? = null
+        background({ email = drive.email(); info = drive.find() }) { failure ->
+            if (failure != null) { driveProblem(failure, token); return@background }
+            val found = info
+            val time = found?.let { try { SimpleDateFormat("d MMM yyyy HH:mm", locale).format(Date.from(java.time.Instant.parse(it.modified))) } catch (_: Exception) { it.modified } } ?: getString(S.drive_none)
+            fun step(message: Int, work: () -> Unit) { show(R.drawable.ic_cloud, S.drive, getString(S.drive_working)); background(work) { if (it == null) driveHome(drive, token, getString(message) + "\n\n") else driveProblem(it, token) } }
+            val box = column()
+            box.addView(choice(getString(S.drive_backup)) { step(S.drive_backed) { drive.upload(Backup.create(this)) } })
+            if (found != null) {
+                box.addView(choice(getString(S.drive_restore)) { confirmDrive(S.drive_restore_ask, S.drive_restore) { restoreDrive(drive, found.id, token) } }, wide(8))
+                box.addView(choice(getString(S.drive_delete)) { confirmDrive(S.drive_delete_ask, S.drive_delete) { step(S.drive_deleted) { drive.delete(found.id) } } }, wide(8))
+            }
+            box.addView(choice(getString(S.drive_disconnect)) {
+                show(R.drawable.ic_cloud, S.drive, getString(S.drive_working))
+                background({ drive.revoke() }) {
+                    if (it != null) driveProblem(it, token) else { prefs.edit().remove("drive_on").apply(); forget(token); show(R.drawable.ic_cloud, S.drive, getString(S.drive_disconnected)) }
+                }
+            }, wide(8))
+            show(R.drawable.ic_cloud, S.drive, note + getString(S.drive_status, email, time), extra = box)
+        }
+    }
+
+    private fun confirmDrive(question: Int, yes: Int, action: () -> Unit) = show(R.drawable.ic_cloud, S.drive, getString(question), yes, cancel = true) { action() }
+
+    private fun restoreDrive(drive: DriveBackup, id: String, token: String) {
+        show(R.drawable.ic_cloud, S.drive, getString(S.drive_working))
+        background({ val content = drive.download(id); try { Backup.restore(applicationContext, content) } catch (e: Exception) { throw IllegalArgumentException(e) } }) {
+            if (it != null) { driveProblem(it, token); return@background }
+            Toast.makeText(this, S.drive_restored, Toast.LENGTH_LONG).show()
+            sheet?.dismiss(); GuardService.sync(this); StatusWidget.refresh(applicationContext); recreate()
+        }
+    }
+
+    private fun driveProblem(e: Exception, token: String) {
+        if (e is HttpError && e.code == 401) forget(token)
+        show(R.drawable.ic_cloud, S.drive, if (e is IllegalArgumentException) getString(S.drive_bad_file) else problem(e))
+    }
+
+    private fun forget(token: String) { Identity.getAuthorizationClient(this).clearToken(ClearTokenRequest.builder().setToken(token).build()) }
 
     private fun gamingMode() {
         show(R.drawable.ic_game, S.game, getString(S.game_body), S.open_settings, cancel = true) {

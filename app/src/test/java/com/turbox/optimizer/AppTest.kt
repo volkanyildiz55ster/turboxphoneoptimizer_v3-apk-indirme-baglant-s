@@ -41,7 +41,7 @@ class AppTest {
   @Test fun screens(){ demo(); val a=start(); val c=content(a); shot(c,"s1_ana"); val s=all(c).first{it is ScrollView}
     s.scrollTo(0,1500);shot(c,"s2_liste"); s.scrollTo(0,3000);shot(c,"s3_liste"); s.scrollTo(0,99999); shot(c,"s4_alt")
     tap(c,"Pil ve sıcaklık geçmişi"); shot(dialog(),"d_gun"); tap(dialog(),"Son 7 gün"); shot(dialog(),"d_hafta") }
-  @Test fun everyRow(){ val a=start(); val rows=all(content(a)).filter{it.hasOnClickListeners()}; println("rows=${rows.size}"); assertEquals(24,rows.size)
+  @Test fun everyRow(){ val a=start(); val rows=all(content(a)).filter{it.hasOnClickListeners()}; println("rows=${rows.size}"); assertEquals(26,rows.size)
     rows.forEach{ it.performClick(); loop().idleFor(1,TimeUnit.SECONDS); ShadowDialog.getLatestDialog()?.dismiss(); loop().idleFor(1,TimeUnit.SECONDS)} }
   @Test fun customTheme(){ val a=start(); tap(content(a),"Özel teması"); shot(dialog(),"d_renk"); all(dialog()).filterIsInstance<SeekBar>().first().progress=140; tap(dialog(),"Bu rengi kullan")
     assertEquals("ozel",Ui.theme.id); shot(content(a),"t_ozel"); for(h in 0..359) assertTrue(androidx.core.graphics.ColorUtils.calculateContrast(Color.WHITE,Ui.custom(h).accent)>=4.4) }
@@ -78,4 +78,30 @@ class AppTest {
   @Test fun store(){ val b=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);val c=Canvas(b); val d=app.getDrawable(R.mipmap.ic_launcher) as android.graphics.drawable.AdaptiveIconDrawable
     for(l in listOf(d.background,d.foreground)){l.setBounds(-128,-128,640,640);l.draw(c)}; save("p_icon",b)
     demo(); prefs(app).edit().putString("theme","pist").commit(); shot(content(start()),"p_pist") }
+
+  fun server(f:(okhttp3.mockwebserver.RecordedRequest)->okhttp3.mockwebserver.MockResponse)=okhttp3.mockwebserver.MockWebServer().apply{ dispatcher=object:okhttp3.mockwebserver.Dispatcher(){ override fun dispatch(r:okhttp3.mockwebserver.RecordedRequest)=f(r) }; start(java.net.InetAddress.getByName("127.0.0.1"),0) }
+  fun reply(s:String,code:Int=200)=okhttp3.mockwebserver.MockResponse().setResponseCode(code).setBody(s)
+  @Test fun geminiModelChoice(){ assertEquals("models/gemini-flash-latest",Gemini.choose(listOf("models/gemini-9.0-flash","models/gemini-flash-latest"))); assertEquals("models/gemini-3.10-flash",Gemini.choose(listOf("models/gemini-3.9-flash","models/gemini-3.10-flash","models/gemini-4-flash-preview","models/gemini-3.10-flash-lite"))); assertNull(Gemini.choose(listOf("models/x"))) }
+  @Test fun geminiCalls(){ val seen=mutableListOf<okhttp3.mockwebserver.RecordedRequest>(); var body=""
+    val srv=server{ r-> seen.add(r); if(r.path!!.startsWith("/v1beta/models?")) reply("""{"models":[{"name":"models/gemini-3.5-flash","supportedGenerationMethods":["generateContent"]}]}""") else { body=r.body.readUtf8(); reply("""{"candidates":[{"content":{"parts":[{"text":"gizli","thought":true},{"text":"Merhaba"}]}}]}""") } }
+    val g=Gemini("ANAHTAR","http://127.0.0.1:${srv.port}"); val m=g.pickModel(); assertEquals("Merhaba",g.ask(m,"sistem",listOf(Turn(true,"soru"),Turn(false,"yanit"),Turn(true,"soru2"))))
+    assertEquals("/v1beta/models/gemini-3.5-flash:generateContent",seen[1].path); assertTrue(seen.all{it.getHeader("x-goog-api-key")=="ANAHTAR" && "ANAHTAR" !in it.path!!}); val j=org.json.JSONObject(body); assertEquals("model",j.getJSONArray("contents").getJSONObject(1).getString("role")); assertTrue(j.has("systemInstruction")); srv.shutdown()
+    val bad=server{ reply("""{"error":{"code":400,"message":"API key not valid"}}""",400) }; try{ Gemini("K","http://127.0.0.1:${bad.port}").pickModel(); fail() }catch(e:HttpError){ assertEquals(400,e.code); assertEquals("API key not valid",e.message) }; bad.shutdown()
+    val block=server{ reply("""{"promptFeedback":{"blockReason":"SAFETY"}}""") }; assertNull(Gemini("K","http://127.0.0.1:${block.port}").ask("models/a","s",listOf(Turn(true,"x")))); block.shutdown() }
+  fun softKey(){ val k=javax.crypto.spec.SecretKeySpec(ByteArray(16){7},"AES"); SecretStore.keySource={k} }
+  @Test fun keyIsEncryptedAndNotInBackup(){ softKey(); SecretStore.save(app,"AIza-cok-gizli"); assertEquals("AIza-cok-gizli",SecretStore.load(app)); val raw=app.getSharedPreferences("secret",0).all.toString(); assertFalse("gizli" in raw); assertFalse("gizli" in Backup.create(app)||"secret" in Backup.create(app))
+    SecretStore.keySource={javax.crypto.spec.SecretKeySpec(ByteArray(16){9},"AES")}; assertNull(SecretStore.load(app)); assertFalse(SecretStore.has(app)) }
+  @Test fun backupRoundTrip(){ demo(); prefs(app).edit().putString("theme","ozel").putInt("hue",77).putBoolean("effects",false).putString("lang","en").commit(); val n=History.get(app).since(0).size; val b=Backup.create(app)
+    prefs(app).edit().clear().commit(); History.get(app).clear(); Backup.restore(app,b); assertEquals("ozel",prefs(app).getString("theme",null)); assertEquals(77,prefs(app).getInt("hue",0)); assertFalse(prefs(app).getBoolean("effects",true)); assertEquals(n,History.get(app).since(0).size); Backup.restore(app,b); assertEquals(n,History.get(app).since(0).size)
+    for(x in listOf("{}","bozuk","""{"app":"turbox","version":1,"settings":{"theme":"gece"},"history":[["a"]]}""")) try{ Backup.restore(app,x); fail(x) }catch(_:Exception){}; assertEquals("ozel",prefs(app).getString("theme",null)) }
+  @Test fun driveCalls(){ var stored:String?=null; val log=mutableListOf<String>()
+    val srv=server{ r-> val p=r.path!!; log.add(r.method+" "+(r.getHeader("X-HTTP-Method-Override")?:"")+" "+p.substringBefore("?")); if(p!="/revoke") assertEquals("Bearer T",r.getHeader("Authorization")); val b=r.body.readUtf8()
+      when{ p.startsWith("/drive/v3/about")->reply("""{"user":{"emailAddress":"ornek@example.com"}}"""); p.startsWith("/upload/drive/v3/files?uploadType=multipart")->{ assertTrue("appDataFolder" in b); stored="ilk"; reply("{}") }
+        p.startsWith("/upload/drive/v3/files/F1")->{ assertEquals("PATCH",r.getHeader("X-HTTP-Method-Override")); stored=b; reply("{}") }; p.startsWith("/drive/v3/files?")->{ assertTrue("spaces=appDataFolder" in p); reply(if(stored==null) """{"files":[]}""" else """{"files":[{"id":"F1","modifiedTime":"2026-12-31T10:00:00.000Z"}]}""") }
+        r.method=="DELETE"->{ stored=null; okhttp3.mockwebserver.MockResponse().setResponseCode(204) }; p.contains("alt=media")->reply(stored!!); p=="/revoke"->{ assertEquals("token=T",b); reply("{}") }; else->reply("{}",404) } }
+    val u="http://127.0.0.1:${srv.port}"; val d=DriveBackup("T",u,u); assertEquals("ornek@example.com",d.email()); assertNull(d.find()); d.upload("bir"); d.upload("iki"); assertEquals("iki",d.download(d.find()!!.id))
+    val a=start() as MainActivity; a.driveHome(d,"T"); waitFor{ texts(dialog()).any{"ornek@example.com" in it} }; shot(dialog(),"d_drive"); tap(dialog(),"Şimdi yedekle"); waitFor{ texts(dialog()).any{it.startsWith("Yedek alındı")} }; assertTrue("turbox" in stored!!)
+    tap(dialog(),"Yedeği sil"); assertNotNull(stored); tap(dialog(),"Yedeği sil"); waitFor{ stored==null }; d.revoke(); srv.shutdown() }
+  @Test fun assistantScreens(){ softKey(); val a=start(); tap(content(a),"Gemini'ye sor"); shot(dialog(),"d_ai_giris"); assertTrue(texts(dialog()).any{"Google'a gönderilir" in it}); ShadowDialog.getLatestDialog()!!.dismiss(); SecretStore.save(app,"K"); tap(content(a),"Gemini'ye sor"); shot(dialog(),"d_ai"); tap(dialog(),"Anahtarı sil"); assertFalse(SecretStore.has(app)) 
+    val f=Gemini.facts(app,Device.read(app)); println(f); assertTrue("battery 82%" in f) }
 }
