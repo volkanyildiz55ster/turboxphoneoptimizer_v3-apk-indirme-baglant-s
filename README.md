@@ -1,4 +1,4 @@
-# TurboX Phone Optimizer v4.1
+# TurboX Phone Optimizer v4.2
 
 Yapımcı / Developer: Volkan Yıldız
 

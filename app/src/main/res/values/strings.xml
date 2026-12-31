@@ -193,7 +193,7 @@
     <string name="drive_connecting">Connecting to Google Drive…</string>
     <string name="drive_working">Working…</string>
     <string name="drive_cancelled">Google sign-in was cancelled.</string>
-    <string name="drive_failed">Could not sign in with Google (code %1$d). Check that Google Play services is up to date and try again.</string>
+    <string name="drive_failed">Google did not recognize TurboX, or there was a temporary error.\n\nThe most common cause is incomplete Google Cloud setup. The Drive API must be enabled and an Android client must exist with these values:\n\nPackage name: %1$s\nSHA-1: %2$s\n\nNew settings can take a while to take effect.\n\nError %3$d: %4$s</string>
     <string name="drive_status">Account: %1$s\nLast backup: %2$s</string>
     <string name="drive_none">none</string>
     <string name="drive_backup">Back up now</string>
@@ -207,4 +207,9 @@
     <string name="drive_disconnect">Disconnect Google</string>
     <string name="drive_disconnected">Google is disconnected. Your Drive backup stays in your account unless you deleted it.</string>
     <string name="drive_bad_file">Could not read the backup file. No settings were changed.</string>
+    <string name="retry">Try again</string>
+    <string name="drive_copy_package">Copy package name</string>
+    <string name="drive_copy_sha">Copy SHA-1</string>
+    <string name="drive_open_console">Open Google Cloud Console</string>
+    <string name="copied">Copied</string>
 </resources>

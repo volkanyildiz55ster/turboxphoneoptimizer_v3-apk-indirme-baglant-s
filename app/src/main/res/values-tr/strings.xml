@@ -190,7 +190,7 @@
     <string name="drive_connecting">Google Drive\'a bağlanılıyor…</string>
     <string name="drive_working">İşlem yapılıyor…</string>
     <string name="drive_cancelled">Google ile giriş iptal edildi.</string>
-    <string name="drive_failed">Google ile giriş yapılamadı (kod %1$d). Google Play Hizmetleri\'nin güncel olduğunu kontrol edip yeniden dene.</string>
+    <string name="drive_failed">Google, TurboX\'i tanımadı veya geçici bir hata oluştu.\n\nEn sık neden, Google Cloud kurulumunun eksik olmasıdır. Drive API açık olmalı ve şu değerlerle bir Android istemcisi bulunmalı:\n\nPaket adı: %1$s\nSHA-1: %2$s\n\nYeni kurulumun etkinleşmesi zaman alabilir.\n\nHata %3$d: %4$s</string>
     <string name="drive_status">Hesap: %1$s\nSon yedek: %2$s</string>
     <string name="drive_none">yok</string>
     <string name="drive_backup">Şimdi yedekle</string>
@@ -204,4 +204,9 @@
     <string name="drive_disconnect">Google bağlantısını kes</string>
     <string name="drive_disconnected">Google bağlantısı kesildi. Drive\'daki yedeğin, sen silmediysen, hesabında durur.</string>
     <string name="drive_bad_file">Yedek dosyası okunamadı. Hiçbir ayar değişmedi.</string>
+    <string name="retry">Yeniden dene</string>
+    <string name="drive_copy_package">Paket adını kopyala</string>
+    <string name="drive_copy_sha">SHA-1 değerini kopyala</string>
+    <string name="drive_open_console">Google Cloud Console\'u aç</string>
+    <string name="copied">Kopyalandı</string>
 </resources>

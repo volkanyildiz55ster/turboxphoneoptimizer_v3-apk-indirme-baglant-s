@@ -8,7 +8,7 @@ val signing = Properties().apply { rootProject.file("keystore.properties").takeI
 android {
     namespace = "com.turbox.optimizer"
     compileSdk = 36
-    defaultConfig { applicationId = "com.turbox.optimizer"; minSdk = 26; targetSdk = 36; versionCode = 7; versionName = "4.1" }
+    defaultConfig { applicationId = "com.turbox.optimizer"; minSdk = 26; targetSdk = 36; versionCode = 8; versionName = "4.2" }
     androidResources { localeFilters += listOf("en", "tr") }
     // Uygulama içi dil seçimi için iki dil de her zaman pakette kalır
     bundle { language { enableSplit = false } }

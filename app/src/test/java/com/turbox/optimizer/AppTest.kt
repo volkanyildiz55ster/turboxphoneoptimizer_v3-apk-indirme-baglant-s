@@ -104,4 +104,7 @@ class AppTest {
     tap(dialog(),"Yedeği sil"); assertNotNull(stored); tap(dialog(),"Yedeği sil"); waitFor{ stored==null }; d.revoke(); srv.shutdown() }
   @Test fun assistantScreens(){ softKey(); val a=start(); tap(content(a),"Gemini'ye sor"); shot(dialog(),"d_ai_giris"); assertTrue(texts(dialog()).any{"Google'a gönderilir" in it}); ShadowDialog.getLatestDialog()!!.dismiss(); SecretStore.save(app,"K"); tap(content(a),"Gemini'ye sor"); shot(dialog(),"d_ai"); tap(dialog(),"Anahtarı sil"); assertFalse(SecretStore.has(app)) 
     val f=Gemini.facts(app,Device.read(app)); println(f); assertTrue("battery 82%" in f) }
+  @Test fun driveErrorExplainsSetup(){ val a=start() as MainActivity; fun err(c:Int)=com.google.android.gms.common.api.ApiException(com.google.android.gms.common.api.Status(c,"ayrinti"))
+    a.driveFailed(err(8)); loop().idleFor(1,TimeUnit.SECONDS); shot(dialog(),"d_hata"); assertTrue(texts(dialog()).any{ "com.turbox.optimizer" in it && "ayrinti" in it }); tap(dialog(),"Paket adını kopyala"); assertEquals("com.turbox.optimizer",app.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text)
+    a.driveFailed(err(16)); loop().idle(); assertTrue(texts(dialog()).contains("Google ile giriş iptal edildi.")) }
 }

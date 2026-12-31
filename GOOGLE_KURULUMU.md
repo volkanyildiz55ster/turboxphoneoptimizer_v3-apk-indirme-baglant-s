@@ -15,5 +15,11 @@ Web istemcisi veya client secret gerekmez.
 
 Play Store'dan dağıtırsan Google uygulamayı farklı bir anahtarla yeniden imzalayabilir. O zaman Play Console'daki **App signing** SHA-1 değeriyle ikinci bir Android istemcisi oluştur.
 
+## "Hata 8" veya "Hata 10" görürsen
+- Drive API'nin ve Android istemcisinin **aynı projede** olduğunu kontrol et.
+- Paket adını ve SHA-1'i uygulamadaki hata ekranından kopyalayıp istemcideki değerlerle karşılaştır.
+- Giriş yaptığın Gmail adresi test kullanıcıları arasında olmalı.
+- Yeni ayarların etkinleşmesi için biraz bekle, sonra Google Play Hizmetleri'ni güncelleyip yeniden dene.
+
 ## Gemini
 Her kullanıcı kendi anahtarını uygulamada girer. Anahtarı koda, depoya veya sohbete yazma.

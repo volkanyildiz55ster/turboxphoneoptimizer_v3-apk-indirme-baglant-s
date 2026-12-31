@@ -543,19 +543,48 @@ class MainActivity : AppCompatActivity() {
 
     private fun driveIntro() = show(R.drawable.ic_cloud, S.drive, getString(S.drive_intro), S.drive_sign_in, cancel = true) { connectDrive() }
 
-    private fun connectDrive() {
+    private fun connectDrive(attempt: Int = 1) {
         show(R.drawable.ic_cloud, S.drive, getString(S.drive_connecting))
         Identity.getAuthorizationClient(this).authorize(AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DriveBackup.SCOPE))).build())
             .addOnSuccessListener(this) { r ->
                 val consent = r.pendingIntent
                 if (r.hasResolution() && consent != null) googleConsent.launch(IntentSenderRequest.Builder(consent.intentSender).build()) else driveReady(r)
             }
-            .addOnFailureListener(this) { driveFailed(it) }
+            .addOnFailureListener(this) { e ->
+                // 7 (ağ) ve 8 (iç hata) geçici olabilir; kısa aralıkla iki kez daha dener
+                if ((e as? ApiException)?.statusCode in listOf(7, 8) && attempt < 3) frame.postDelayed({ if (!isFinishing && !isDestroyed && sheet?.isShowing == true) connectDrive(attempt + 1) }, attempt * 1500L)
+                else driveFailed(e)
+            }
     }
 
-    private fun driveFailed(e: Exception) {
-        val code = (e as? ApiException)?.statusCode
-        show(R.drawable.ic_cloud, S.drive, if (code == 16 || code == 12501) getString(S.drive_cancelled) else getString(S.drive_failed, code ?: -1))
+    internal fun driveFailed(e: Exception) {
+        val code = (e as? ApiException)?.statusCode ?: -1
+        when (code) {
+            16, 12501 -> show(R.drawable.ic_cloud, S.drive, getString(S.drive_cancelled))
+            7 -> show(R.drawable.ic_cloud, S.drive, getString(S.error_network), S.retry, cancel = true) { connectDrive() }
+            else -> {
+                val sha = signingSha1(); val box = column()
+                box.addView(choice(getString(S.drive_copy_package)) { copy(packageName) })
+                box.addView(choice(getString(S.drive_copy_sha)) { copy(sha) }, wide(8))
+                box.addView(choice(getString(S.drive_open_console)) { openLink("https://console.cloud.google.com/auth/clients") }, wide(8))
+                show(R.drawable.ic_cloud, S.drive, getString(S.drive_failed, packageName, sha, code, e.message ?: "-"), S.retry, box, cancel = true) { connectDrive() }
+            }
+        }
+    }
+
+    private fun copy(value: String) {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("TurboX", value))
+        if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, S.copied, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Yüklü uygulamanın gerçek imza parmak izi; Google Cloud'daki değerle aynı olmalıdır. */
+    @Suppress("DEPRECATION")
+    @android.annotation.SuppressLint("PackageManagerGetSignatures")
+    private fun signingSha1(): String {
+        val signatures = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
+            else packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+        val first = signatures?.firstOrNull() ?: return "-"
+        return java.security.MessageDigest.getInstance("SHA-1").digest(first.toByteArray()).joinToString(":") { "%02X".format(it) }
     }
 
     private fun driveReady(result: AuthorizationResult) {
